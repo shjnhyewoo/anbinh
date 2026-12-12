@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>ANBINH TEAM – Hướng dẫn đồng bộ nhiều máy (Firebase)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f2f5f9; color: #1d2733; line-height: 1.6; }
+    main { max-width: 640px; margin: 0 auto; padding: 26px 16px 48px; }
+    h1 { font-size: 1.35rem; margin: 0 0 4px; }
+    .sub { color: #5b6b7c; margin: 0 0 20px; font-size: .95rem; }
+    .card { background: #fff; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+    h2 { font-size: 1.05rem; margin: 0 0 8px; }
+    h2 .n { display: inline-block; width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50%; background: #1a5fb4; color: #fff; font-size: .9rem; margin-right: 8px; }
+    ol, ul { margin: 6px 0 0; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    code, pre { font-family: ui-monospace, Consolas, monospace; font-size: .88rem; }
+    code { background: #eef2f7; padding: 1px 5px; border-radius: 5px; }
+    pre { background: #1d2733; color: #e8eef5; padding: 12px 14px; border-radius: 10px; overflow-x: auto; margin: 8px 0; white-space: pre-wrap; word-break: break-word; }
+    a { color: #1a5fb4; }
+    input[type=text] { width: 100%; padding: 10px 12px; border: 1px solid #c5d0dc; border-radius: 10px; font-size: 1rem; font-family: ui-monospace, Consolas, monospace; }
+    button { background: #1a5fb4; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-size: 1rem; font-weight: 600; cursor: pointer; margin-top: 8px; }
+    .warn { background: #fff4e5; border: 1px solid #f3c88b; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+    .ok { color: #1b7a4b; font-weight: 600; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Đồng bộ nhiều máy bằng Firebase</h1>
+  <p class="sub">Nhập ở máy này, máy kia tự cập nhật. Làm một lần, mất khoảng 10 phút, hoàn toàn miễn phí (gói Spark của Google Firebase, không cần thẻ).</p>
+
+  <div class="warn">
+    <b>Cần biết trước:</b>
+    <ul>
+      <li>Dữ liệu được <b>mã hóa ngay trên máy</b> trước khi gửi đi. Trên Firebase chỉ có chuỗi ký tự không đọc được; chìa khóa mã hóa sinh ra từ <b>mật khẩu</b> bạn đặt ở bước 4.</li>
+      <li><b>Hãy nhớ mật khẩu đó và không đổi nó</b> sau này. Mất mật khẩu thì dữ liệu trên Firebase không ai giải mã được (dữ liệu trong từng điện thoại vẫn còn; hãy vẫn sao lưu hằng tháng).</li>
+      <li>Tài khoản Firebase này chỉ để máy gửi và nhận dữ liệu, dùng chung cho cả nhóm.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">1</span>Tạo dự án Firebase</h2>
+    <ol>
+      <li>Mở <a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a> và đăng nhập bằng tài khoản Google của bạn.</li>
+      <li>Bấm <b>Create a project</b> (Tạo dự án), đặt tên tùy ý, ví dụ <code>anbinh-team</code>.</li>
+      <li>Khi hỏi Google Analytics: <b>tắt</b> đi, rồi bấm <b>Create project</b>.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">2</span>Bật cơ sở dữ liệu Firestore</h2>
+    <ol>
+      <li>Menu bên trái: <b>Build</b> (Xây dựng) &rarr; <b>Firestore Database</b> &rarr; <b>Create database</b>.</li>
+      <li>Nếu được hỏi phiên bản, chọn <b>Standard</b>. Vị trí chọn <code>asia-southeast1</code> (Singapore) hoặc gần Việt Nam nhất (không đổi được về sau).</li>
+      <li>Chế độ bảo mật chọn <b>Production mode</b> (khóa mặc định), bấm <b>Enable</b>.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">3</span>Bật đăng nhập Email / Mật khẩu</h2>
+    <ol>
+      <li><b>Build</b> &rarr; <b>Authentication</b> &rarr; <b>Get started</b>.</li>
+      <li>Tab <b>Sign-in method</b> &rarr; chọn <b>Email/Password</b> &rarr; bật <b>Enable</b> (không bật "Email link") &rarr; <b>Save</b>.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">4</span>Tạo tài khoản dùng chung</h2>
+    <ol>
+      <li>Vẫn trong Authentication, tab <b>Users</b> &rarr; <b>Add user</b>.</li>
+      <li>Email: tùy ý, <b>không cần là email thật</b>, ví dụ <code>anbinh@anbinh.vn</code>.</li>
+      <li>Mật khẩu: dài ít nhất 10 ký tự, khó đoán. <b>Ghi lại ở nơi an toàn.</b> Đây cũng chính là chìa khóa mã hóa dữ liệu.</li>
+      <li>Sau khi tạo, trong danh sách Users bấm sao chép cột <b>User UID</b> (chuỗi dài khoảng 28 ký tự). Bạn cần nó ở bước 5.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">5</span>Khóa dữ liệu chỉ cho tài khoản đó</h2>
+    <ol>
+      <li><b>Firestore Database</b> &rarr; tab <b>Rules</b>.</li>
+      <li>Xóa hết nội dung cũ, dán đoạn dưới đây rồi bấm <b>Publish</b>. Dán User UID vào ô để đoạn mã tự điền:</li>
+    </ol>
+    <input type="text" id="uid" placeholder="Dán User UID vào đây" autocomplete="off" spellcheck="false">
+    <pre id="rules"></pre>
+    <button type="button" id="copy">Sao chép đoạn mã</button>
+    <span id="copied" class="ok" style="margin-left:8px"></span>
+    <p style="margin:10px 0 0;font-size:.9rem;color:#5b6b7c">Nhờ bước này, dù ai biết các thông số kết nối cũng không đọc hay ghi được nếu không có đúng email và mật khẩu của tài khoản.</p>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">6</span>Lấy 2 thông số kết nối</h2>
+    <ol>
+      <li>Bấm biểu tượng bánh răng cạnh <b>Project Overview</b> &rarr; <b>Project settings</b>, tab <b>General</b>.</li>
+      <li>Chép <b>Project ID</b> (ví dụ <code>anbinh-team-1a2b3</code>).</li>
+      <li>Chép <b>Web API Key</b> (bắt đầu bằng <code>AIza</code>). Nếu mục này chưa hiện, kéo xuống phần <b>Your apps</b>, bấm biểu tượng <code>&lt;/&gt;</code> (Web) để đăng ký một ứng dụng web tên bất kỳ, rồi lấy giá trị <code>apiKey</code> trong đoạn mã hiện ra.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">7</span>Kết nối trong app</h2>
+    <p style="margin:0 0 6px"><b>Máy thứ nhất (máy đang có dữ liệu):</b></p>
+    <ol>
+      <li>Cập nhật app lên bản mới nhất (Cài đặt &amp; Sao lưu &rarr; Kiểm tra bản mới).</li>
+      <li>Vào <b>Cài đặt &amp; Sao lưu &rarr; Đồng bộ nhiều máy</b>, điền <b>Web API Key</b>, <b>Project ID</b>, <b>Email</b>, <b>Mật khẩu</b> rồi bấm <b>Kết nối</b>. Dữ liệu trên máy được mã hóa và đẩy lên Firebase.</li>
+      <li>Bấm <b>Sao chép mã kết nối</b> và gửi mã này sang máy kia (Zalo, ghi chú...). Mã không chứa mật khẩu.</li>
+    </ol>
+    <p style="margin:12px 0 6px"><b>Máy thứ hai:</b></p>
+    <ol>
+      <li>Cập nhật app, vào <b>Đồng bộ nhiều máy</b>, dán mã vào ô <b>Mã kết nối</b> (3 ô bên dưới tự điền).</li>
+      <li>Nhập <b>cùng mật khẩu</b>, bấm <b>Kết nối</b>.</li>
+      <li>Nếu máy này còn trống, dữ liệu tự về. Nếu máy này cũng đã có dữ liệu, app hỏi: chọn <b>Gộp</b> (giữ cả hai, trùng thì lấy bản trên Firebase) hoặc <b>Lấy dữ liệu từ Firebase về máy này</b>.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>Dùng hằng ngày</h2>
+    <ul>
+      <li>Có mạng: thay đổi tự gửi đi trong vài giây và máy kia tự nhận trong khoảng 15 giây (hoặc bấm <b>Đồng bộ ngay</b>).</li>
+      <li>Mất mạng vẫn nhập bình thường; có mạng lại app tự gửi phần chưa gửi.</li>
+      <li>Hai người sửa <b>cùng một ca</b> cùng lúc thì người lưu sau thắng; sửa các ca khác nhau thì giữ cả hai.</li>
+      <li>Nếu app báo <b>Cần đăng nhập lại</b>: nhập lại mật khẩu ngay trong thẻ Đồng bộ nhiều máy.</li>
+      <li>Bấm <b>Xóa toàn bộ</b> hoặc <b>Khôi phục</b> khi đang đồng bộ thì các máy khác cũng nhận theo.</li>
+      <li>Mức miễn phí của Firebase (50.000 lượt đọc và 20.000 lượt ghi mỗi ngày) dư rất nhiều cho nhóm của bạn.</li>
+    </ul>
+  </div>
+</main>
+<script>
+  (function () {
+    var uid = document.getElementById('uid');
+    var pre = document.getElementById('rules');
+    function build() {
+      var u = uid.value.trim().replace(/[^A-Za-z0-9_-]/g, '') || 'DAN_USER_UID_VAO_DAY';
+      return "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /anbinh/{doc} {\n      allow read, write: if request.auth != null && request.auth.uid == \"" + u + "\";\n    }\n  }\n}";
+    }
+    function show() { pre.textContent = build(); }
+    uid.addEventListener('input', show);
+    show();
+    document.getElementById('copy').addEventListener('click', function () {
+      var done = function () { document.getElementById('copied').textContent = 'Đã sao chép'; setTimeout(function () { document.getElementById('copied').textContent = ''; }, 2500); };
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(build()).then(done); return; }
+      var r = document.createRange(); r.selectNodeContents(pre);
+      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      try { document.execCommand('copy'); done(); } catch (e) { /* bỏ qua */ }
+    });
+  })();
+</script>
+</body>
+</html>

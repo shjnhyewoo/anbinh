@@ -1,1 +1,6 @@
-{"versionCode":3,"versionName":"1.2","apk":"AnBinh-ChiaTien.apk","notes":"Giao diện điện thoại gọn hơn: thanh tab lên đầu, thẻ ca 2 cột, bảng tiền vuốt ngang"}
+{
+    "versionCode":  4,
+    "versionName":  "1.3",
+    "apk":  "AnBinh-ChiaTien.apk",
+    "notes":  "Thanh chon thang dinh o dau man hinh"
+}

@@ -1,6 +1,1 @@
-{
-    "versionCode":  4,
-    "versionName":  "1.3",
-    "apk":  "AnBinh-ChiaTien.apk",
-    "notes":  "Thanh chon thang dinh o dau man hinh"
-}
+{"versionCode":4,"versionName":"1.3","apk":"AnBinh-ChiaTien.apk","notes":"Thanh chọn tháng luôn dính ở đầu màn hình khi vuốt"}

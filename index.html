@@ -585,6 +585,22 @@
       color: var(--text-muted);
     }
 
+    /* Bảng thống kê: vai trò nằm dưới tên, chữ phụ nhỏ dưới ô Thực nhận */
+    .vai-tro-duoi {
+      margin-top: 3px;
+    }
+
+    .vai-tro-duoi .badge {
+      font-size: 0.72rem;
+      padding: 2px 6px;
+      white-space: nowrap;
+    }
+
+    #stats-monthly-table .sub-hint {
+      font-size: 0.72rem;
+      font-weight: 400;
+    }
+
     .session-actions {
       display: flex;
       justify-content: flex-end;
@@ -4404,10 +4420,10 @@
         var yearTBCa = totalCa > 0 ? formatVND(Math.floor(totalTN / totalCa)) + ' đ' : '—';
 
         document.getElementById('stats-kpi-grid').innerHTML =
-          '<div class="kpi-card"><div class="kpi-label">Tổng số ca (' + statsYear + ')</div><div class="kpi-value">' + totalCa + ' ca</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Tổng số buổi (' + statsYear + ')</div><div class="kpi-value">' + totalCa + ' buổi</div></div>' +
           '<div class="kpi-card"><div class="kpi-label">Tổng doanh thu năm</div><div class="kpi-value">' + formatVND(totalDT) + ' đ</div></div>' +
           '<div class="kpi-card"><div class="kpi-label">Tổng thực nhận năm</div><div class="kpi-value accent">' + formatVND(totalTN) + ' đ</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Tỷ lệ thực nhận / TB mỗi ca</div><div class="kpi-value">' + yearTyLe + ' · ' + yearTBCa + '</div></div>';
+          '<div class="kpi-card"><div class="kpi-label">Tỷ lệ thực nhận / TB mỗi buổi</div><div class="kpi-value">' + yearTyLe + ' · ' + yearTBCa + '</div></div>';
 
         // (b) Biểu đồ cột SVG tự vẽ
         renderStatsSvgChart(monthlyData);
@@ -4417,14 +4433,19 @@
         if (totalCa === 0 && totalTN === 0) {
           mTableEl.innerHTML = '<div class="empty-state"><p>Chưa có ca nào trong năm ' + statsYear + '</p></div>';
         } else {
+          // Bảng gọn cho điện thoại: tỷ lệ thực nhận/doanh thu và TB mỗi buổi ghi chữ nhỏ dưới ô Thực nhận
+          function phuThang(tyLe, tb) {
+            var parts = [];
+            if (tyLe) parts.push(tyLe + ' doanh thu');
+            if (tb) parts.push('TB ' + tb + '/buổi');
+            return parts.length ? '<div class="sub-hint">' + parts.map(escapeHtml).join('<br>') + '</div>' : '';
+          }
           var mRowsHtml = monthlyData.map(function (d) {
             return '<tr>' +
-              '<td><strong>Tháng ' + d.m + '</strong></td>' +
+              '<td><strong>T' + d.m + '</strong></td>' +
               '<td class="center num">' + d.soCa + '</td>' +
               '<td class="num">' + formatVND(d.doanhThu) + '</td>' +
-              '<td class="num"><strong>' + formatVND(d.thucNhan) + '</strong></td>' +
-              '<td class="center num">' + (d.tyLe !== null ? d.tyLe + '%' : '—') + '</td>' +
-              '<td class="num">' + (d.tbCa !== null ? formatVND(d.tbCa) : '—') + '</td>' +
+              '<td class="num"><strong>' + formatVND(d.thucNhan) + '</strong>' + phuThang(d.tyLe !== null ? d.tyLe + '%' : null, d.tbCa !== null ? formatVND(d.tbCa) : null) + '</td>' +
             '</tr>';
           }).join('');
 
@@ -4434,22 +4455,18 @@
                 '<thead>' +
                   '<tr>' +
                     '<th>Tháng</th>' +
-                    '<th class="center">Số ca</th>' +
-                    '<th class="num">Tổng doanh thu</th>' +
-                    '<th class="num">Tổng thực nhận</th>' +
-                    '<th class="center">Tỷ lệ thực nhận / doanh thu</th>' +
-                    '<th class="num">TB thực nhận / ca</th>' +
+                    '<th class="center">Số buổi</th>' +
+                    '<th class="num">Doanh thu</th>' +
+                    '<th class="num">Thực nhận</th>' +
                   '</tr>' +
                 '</thead>' +
                 '<tbody>' + mRowsHtml + '</tbody>' +
                 '<tfoot>' +
                   '<tr>' +
-                    '<td>Cả năm ' + statsYear + '</td>' +
+                    '<td>Cả năm</td>' +
                     '<td class="center num">' + totalCa + '</td>' +
                     '<td class="num">' + formatVND(totalDT) + '</td>' +
-                    '<td class="num">' + formatVND(totalTN) + '</td>' +
-                    '<td class="center num">' + yearTyLe + '</td>' +
-                    '<td class="num">' + yearTBCa + '</td>' +
+                    '<td class="num">' + formatVND(totalTN) + phuThang(yearTyLe !== '—' ? yearTyLe : null, totalCa > 0 ? formatVND(Math.floor(totalTN / totalCa)) : null) + '</td>' +
                   '</tr>' +
                 '</tfoot>' +
               '</table>' +
@@ -4475,8 +4492,7 @@
           var pRowsHtml = pRows.map(function (p) {
             var badge = badgeVaiTro(p.role);
             return '<tr>' +
-              '<td>' + htmlTenNguoi(p.name, p.role) + '</td>' +
-              '<td>' + badge + '</td>' +
+              '<td>' + htmlTenNguoi(p.name, p.role) + '<div class="vai-tro-duoi">' + badge + '</div></td>' +
               '<td class="center num">' + (p.noiSoiCount + p.gayMeCount + p.ktvCount) + '</td>' +
               '<td class="num total-cell">' + formatVND(p.tongNhan) + '</td>' +
             '</tr>';
@@ -4490,7 +4506,6 @@
                 '<thead>' +
                   '<tr>' +
                     '<th>Tên</th>' +
-                    '<th>Vai trò</th>' +
                     '<th class="center">Số buổi</th>' +
                     '<th class="num">Tổng tiền nhận</th>' +
                   '</tr>' +
@@ -4498,7 +4513,7 @@
                 '<tbody>' + pRowsHtml + '</tbody>' +
                 '<tfoot>' +
                   '<tr>' +
-                    '<td colspan="3" class="num">Tổng tiền nhận của nhân sự trong năm</td>' +
+                    '<td colspan="2" class="num">Tổng tiền nhận của nhân sự trong năm</td>' +
                     '<td class="num total-cell">' + formatVND(sumYearPeople) + '</td>' +
                   '</tr>' +
                 '</tfoot>' +

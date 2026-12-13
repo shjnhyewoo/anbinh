@@ -1708,7 +1708,7 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">Thống kê theo người cả năm</h2>
-            <div class="card-subtitle">Tổng tiền nhận được tính theo công thức từng tháng rồi cộng lại</div>
+            <div class="card-subtitle">BS nội soi trước, rồi BS gây mê, rồi KTV (mỗi nhóm xếp theo tổng nhận giảm dần). Tổng tiền nhận được tính theo công thức từng tháng rồi cộng lại</div>
           </div>
         </div>
         <div id="stats-people-table"></div>
@@ -4461,6 +4461,9 @@
           .map(function (id) { return yearPeopleMap[id]; })
           .filter(function (p) { return p.noiSoiCount > 0 || p.gayMeCount > 0 || p.ktvCount > 0 || p.tongNhan !== 0; })
           .sort(function (a, b) {
+            // BS nội soi -> BS gây mê -> KTV, trong mỗi nhóm theo tổng nhận giảm dần
+            var r = thuTuVaiTro(a.role) - thuTuVaiTro(b.role);
+            if (r !== 0) return r;
             if (b.tongNhan !== a.tongNhan) return b.tongNhan - a.tongNhan;
             return a.name.localeCompare(b.name, 'vi');
           });

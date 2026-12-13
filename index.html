@@ -1388,44 +1388,31 @@
         min-width: 0;
       }
 
-      /* Bảng tiền từng người: vuốt ngang xem chi tiết, cột Tên (trái) và TỔNG (phải) luôn hiện */
-      .hint-phone {
-        display: inline;
+      /* Bảng tiền từng người: chỉ 5 cột nên vừa màn hình điện thoại, không cần vuốt ngang */
+      #payout-table-container th,
+      #payout-table-container td {
+        padding-left: 5px;
+        padding-right: 5px;
+        font-size: 0.85rem;
       }
 
-      #payout-table-container table {
-        min-width: 600px;
+      #payout-table-container .total-cell {
+        font-size: 0.95rem;
       }
 
-      #payout-table-container thead th:first-child,
-      #payout-table-container tbody td:first-child {
-        position: sticky;
-        left: 0;
-        z-index: 2;
-        background: #fff;
-        box-shadow: 1px 0 0 var(--border);
-        min-width: 92px;
+      #payout-table-container thead th {
+        white-space: normal;
+      }
+
+      #payout-table-container .badge {
+        font-size: 0.72rem;
+        padding: 2px 6px;
         white-space: nowrap;
       }
 
-      #payout-table-container thead th:last-child,
-      #payout-table-container tbody td:last-child,
-      #payout-table-container tfoot td:last-child {
-        position: sticky;
-        right: 0;
-        z-index: 2;
-        background: #fff;
-        box-shadow: -1px 0 0 var(--border);
-        min-width: 82px;
-      }
-
-      #payout-table-container thead th:first-child,
-      #payout-table-container thead th:last-child {
-        background: #eaf1ef;
-      }
-
-      #payout-table-container tfoot td:last-child {
-        background: var(--surface-soft);
+      #payout-table-container .total-cell .sub-hint {
+        font-size: 0.7rem;
+        font-weight: 400;
       }
 
       .action-bar .btn {
@@ -1623,7 +1610,7 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">Tiền từng người</h2>
-              <div class="card-subtitle">BS nội soi trước, rồi BS gây mê, rồi KTV (mỗi nhóm xếp theo tổng nhận giảm dần)<span class="hint-phone"> · Vuốt ngang bảng để xem chi tiết</span></div>
+              <div class="card-subtitle">BS nội soi trước, rồi BS gây mê, rồi KTV (mỗi nhóm xếp theo tổng nhận giảm dần)</div>
             </div>
           </div>
           <div id="payout-warnings"></div>
@@ -3621,21 +3608,20 @@
 
         var rowsHtml = res.peopleRows.map(function (r) {
           var roleBadge = badgeVaiTro(r.role);
-          var xeHoanParts = [];
-          if (r.tienXe > 0) xeHoanParts.push('Xe ' + formatVND(r.tienXe));
-          if (r.hoanUng > 0) xeHoanParts.push('Ứng ' + formatVND(r.hoanUng));
-          var xeHoanSub = xeHoanParts.length > 1 ? '<div class="sub-hint">' + escapeHtml(xeHoanParts.join(' + ')) + '</div>' : '';
+          // Bảng gọn: số buổi BS + KTV chung một cột, tiền suất + tiền KTV chung một cột.
+          // Hỗ trợ đi lại, tiền xe, hoàn ứng cộng thẳng vào TỔNG, ghi chú nhỏ bên dưới để còn biết.
+          var phuParts = [];
+          if (r.phuCap > 0) phuParts.push('đi lại ' + formatVND(r.phuCap));
+          if (r.tienXe > 0) phuParts.push('xe ' + formatVND(r.tienXe));
+          if (r.hoanUng > 0) phuParts.push('ứng ' + formatVND(r.hoanUng));
+          var phuSub = phuParts.length ? '<div class="sub-hint">gồm ' + escapeHtml(phuParts.join(', ')) + '</div>' : '';
 
           return '<tr>' +
             '<td>' + htmlTenNguoi(r.name, r.role) + '</td>' +
             '<td>' + roleBadge + '</td>' +
-            '<td class="center num">' + r.soSuat + '</td>' +
-            '<td class="center num">' + r.soCaKTV + '</td>' +
-            '<td class="num">' + formatVND(r.tienSuat) + '</td>' +
-            '<td class="num">' + formatVND(r.phuCap) + '</td>' +
-            '<td class="num">' + formatVND(r.tienKTV) + '</td>' +
-            '<td class="num">' + formatVND(r.tienXeVaHoanUng) + xeHoanSub + '</td>' +
-            '<td class="num total-cell">' + formatVND(r.tong) + '</td>' +
+            '<td class="center num">' + (r.soSuat + r.soCaKTV) + '</td>' +
+            '<td class="num">' + formatVND(r.tienSuat + r.tienKTV) + '</td>' +
+            '<td class="num total-cell">' + formatVND(r.tong) + phuSub + '</td>' +
           '</tr>';
         }).join('');
 
@@ -3655,18 +3641,14 @@
                   '<th>Tên</th>' +
                   '<th>Vai trò</th>' +
                   '<th class="center">Số buổi</th>' +
-                  '<th class="center">Số buổi KTV</th>' +
                   '<th class="num">Tiền suất</th>' +
-                  '<th class="num">Hỗ trợ đi lại</th>' +
-                  '<th class="num">Tiền KTV</th>' +
-                  '<th class="num">Hoàn tiền xe</th>' +
                   '<th class="num">TỔNG</th>' +
                 '</tr>' +
               '</thead>' +
               '<tbody>' + rowsHtml + '</tbody>' +
               '<tfoot>' +
                 '<tr>' +
-                  '<td colspan="8" class="num">Tổng tiền chia cho mọi người</td>' +
+                  '<td colspan="4" class="num">Tổng tiền chia cho mọi người</td>' +
                   '<td class="num total-cell">' + formatVND(res.tongChiChoNguoi) + '</td>' +
                 '</tr>' +
               '</tfoot>' +
@@ -4035,7 +4017,8 @@
         card.style.display = '';
         try {
           var v = JSON.parse(window.AnBinhApp.phienBan());
-          document.getElementById('app-update-version').textContent = 'Phiên bản đang dùng: ' + v.name;
+          var nguonUi = { web: 'giao diện mới nhất từ web', cache: 'giao diện đã lưu (đang mất mạng)', apk: 'giao diện có sẵn trong app' }[v.ui];
+          document.getElementById('app-update-version').textContent = 'Phiên bản đang dùng: ' + v.name + (nguonUi ? ' · ' + nguonUi : '');
         } catch (err) { /* bỏ qua */ }
         document.getElementById('btn-app-check').addEventListener('click', function () {
           capNhatApp.imLang = false;
@@ -4056,17 +4039,14 @@
         var res = tinhThang(state, state.currentMonth);
         var lines = [];
         lines.push(['Chia tiền tháng ' + formatYMDisplay(res.month)].map(csvCell).join(','));
-        lines.push(['Tên', 'Vai trò', 'Số buổi', 'Số buổi KTV', 'Tiền suất', 'Hỗ trợ đi lại', 'Tiền KTV', 'Hoàn tiền xe', 'TỔNG (VND)', 'Ghi nhanh'].map(csvCell).join(','));
+        lines.push(['Tên', 'Vai trò', 'Số buổi', 'Tiền suất', 'Đi lại + xe + ứng', 'TỔNG (VND)', 'Ghi nhanh'].map(csvCell).join(','));
         res.peopleRows.forEach(function (r) {
           lines.push([
             r.name,
             tenVaiTro(r.role),
-            r.soSuat,
-            r.soCaKTV,
-            r.tienSuat,
-            r.phuCap,
-            r.tienKTV,
-            r.tienXeVaHoanUng,
+            r.soSuat + r.soCaKTV,
+            r.tienSuat + r.tienKTV,
+            r.phuCap + r.tienXeVaHoanUng,
             r.tong,
             formatTr(r.tong)
           ].map(csvCell).join(','));

@@ -1,6 +1,6 @@
 {
-    "versionCode":  6,
-    "versionName":  "1.5",
+    "versionCode":  7,
+    "versionName":  "1.6",
     "apk":  "AnBinh-ChiaTien.apk",
-    "notes":  "Đồng bộ nhiều máy qua Firebase (tùy chọn): Cài đặt → Đồng bộ nhiều máy"
+    "notes":  "Bảng chia tiền gọn 5 cột; app tự lấy giao diện mới nhất từ web mỗi lần mở (mất mạng vẫn dùng được)"
 }

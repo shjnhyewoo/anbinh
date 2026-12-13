@@ -4474,9 +4474,7 @@
             return '<tr>' +
               '<td>' + htmlTenNguoi(p.name, p.role) + '</td>' +
               '<td>' + badge + '</td>' +
-              '<td class="center num">' + p.noiSoiCount + '</td>' +
-              '<td class="center num">' + p.gayMeCount + '</td>' +
-              '<td class="center num">' + p.ktvCount + '</td>' +
+              '<td class="center num">' + (p.noiSoiCount + p.gayMeCount + p.ktvCount) + '</td>' +
               '<td class="num total-cell">' + formatVND(p.tongNhan) + '</td>' +
             '</tr>';
           }).join('');
@@ -4490,16 +4488,14 @@
                   '<tr>' +
                     '<th>Tên</th>' +
                     '<th>Vai trò</th>' +
-                    '<th class="center">Số buổi nội soi</th>' +
-                    '<th class="center">Số buổi gây mê</th>' +
-                    '<th class="center">Số buổi KTV</th>' +
+                    '<th class="center">Số buổi</th>' +
                     '<th class="num">Tổng tiền nhận</th>' +
                   '</tr>' +
                 '</thead>' +
                 '<tbody>' + pRowsHtml + '</tbody>' +
                 '<tfoot>' +
                   '<tr>' +
-                    '<td colspan="5" class="num">Tổng tiền nhận của nhân sự trong năm</td>' +
+                    '<td colspan="3" class="num">Tổng tiền nhận của nhân sự trong năm</td>' +
                     '<td class="num total-cell">' + formatVND(sumYearPeople) + '</td>' +
                   '</tr>' +
                 '</tfoot>' +

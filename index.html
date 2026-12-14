@@ -2859,7 +2859,55 @@
       // 5. UI HELPERS: MONEY INPUT BINDING
       // =========================================================
 
+      // Ô nhập tiền: chỉ hiện bàn phím số trên điện thoại, bỏ mọi ký tự không phải số
+      // và tự thêm dấu chấm ngăn cách hàng nghìn ngay khi gõ.
+      // Trả về { value, caret } để giữ con trỏ đúng sau chữ số vừa gõ.
+      function chuanHoaOTien(value, caret) {
+        var raw = String(value || '');
+        if (caret === undefined || caret === null) caret = raw.length;
+        // Dán "1tr2", "600k", "1.200.000 đ"... thì đổi thẳng ra số.
+        if (/[^\d.]/.test(raw)) {
+          var parsed = parseTien(raw);
+          if (!Number.isNaN(parsed) && /\d/.test(raw)) {
+            var v = formatVND(parsed);
+            return { value: v, caret: v.length };
+          }
+        }
+        var soTruocTroChuot = raw.slice(0, caret).replace(/\D/g, '').length;
+        var digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+        if (digits === '') return { value: '', caret: 0 };
+        var out = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        // Bỏ số 0 đầu có thể làm lệch đếm chữ số: giới hạn trong độ dài thực.
+        soTruocTroChuot = Math.min(soTruocTroChuot, digits.length);
+        var pos = 0, dem = 0;
+        while (pos < out.length && dem < soTruocTroChuot) {
+          if (out.charAt(pos) !== '.') dem++;
+          pos++;
+        }
+        return { value: out, caret: pos };
+      }
+
+      function kieuOTien(inputEl) {
+        inputEl.type = 'text';
+        inputEl.inputMode = 'numeric';
+        inputEl.setAttribute('inputmode', 'numeric');
+        inputEl.setAttribute('autocomplete', 'off');
+        inputEl.setAttribute('autocorrect', 'off');
+        inputEl.setAttribute('spellcheck', 'false');
+        inputEl.addEventListener('input', function () {
+          var caret = inputEl.selectionStart;
+          var r = chuanHoaOTien(inputEl.value, caret);
+          if (r.value !== inputEl.value) {
+            inputEl.value = r.value;
+            if (document.activeElement === inputEl) {
+              try { inputEl.setSelectionRange(r.caret, r.caret); } catch (e) { /* bỏ qua */ }
+            }
+          }
+        });
+      }
+
       function bindMoneyInput(inputEl, getVal, setVal, onLiveUpdate, onCommit) {
+        kieuOTien(inputEl);
         inputEl.addEventListener('focus', function () {
           inputEl.select();
         });
@@ -3343,6 +3391,7 @@
         inpTong.className = 'input input-money' + (res.isTongVaoGhiDe ? ' is-override' : '');
         inpTong.value = formatVND(res.tongVao);
 
+        kieuOTien(inpTong);
         inpTong.addEventListener('focus', function () { inpTong.select(); });
         inpTong.addEventListener('input', function () {
           var raw = inpTong.value.trim();
@@ -3514,6 +3563,7 @@
         inpMuc.className = 'input input-money' + (res.isMuc1SuatGhiDe ? ' is-override' : '');
         inpMuc.value = formatVND(res.muc1Suat);
 
+        kieuOTien(inpMuc);
         inpMuc.addEventListener('focus', function () { inpMuc.select(); });
         inpMuc.addEventListener('input', function () {
           var raw = inpMuc.value.trim();
@@ -4768,6 +4818,11 @@
         assertEq('VD3: parseTien("1.5tr")', parseTien('1.5tr'), 1500000);
         assertEq('VD3: parseTien("1tr085")', parseTien('1tr085'), 1085000);
         assertEq('VD3: formatTr(4242000)', formatTr(4242000), '4tr242');
+        assertEq('Ô tiền: bỏ chữ, giữ số', chuanHoaOTien('12abc3').value, '123');
+        assertEq('Ô tiền: tự thêm dấu chấm', chuanHoaOTien('1200000').value, '1.200.000');
+        assertEq('Ô tiền: gõ thêm số vào giữa', chuanHoaOTien('1.2005', 6).value, '12.005');
+        assertEq('Ô tiền: dán "1tr2"', chuanHoaOTien('1tr2').value, '1.200.000');
+        assertEq('Ô tiền: con trỏ sau số vừa gõ', chuanHoaOTien('1.0000', 6).caret, 6);
         assertEq('VD3: formatTr(1200000)', formatTr(1200000), '1tr2');
         assertEq('VD3: formatTr(600000)', formatTr(600000), '600k');
 

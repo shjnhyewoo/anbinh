@@ -1633,6 +1633,9 @@
           <div id="payout-table-container"></div>
           <div class="action-bar no-print">
             <button type="button" class="btn btn-primary" id="btn-copy-transfer">Sao chép tin nhắn chuyển khoản</button>
+            <button type="button" class="btn btn-primary" id="btn-xuat-anh">Xuất ảnh gửi nhóm</button>
+            <button type="button" class="btn" id="btn-xuat-excel">Xuất Excel</button>
+            <button type="button" class="btn" id="btn-xuat-word">Xuất Word</button>
             <button type="button" class="btn" id="btn-export-csv">Xuất CSV</button>
             <button type="button" class="btn" id="btn-print">In</button>
           </div>
@@ -3999,6 +4002,10 @@
       // thongBao: câu báo thành công (bản đồng bộ chỉ báo sau khi người dùng đồng ý lưu)
       function downloadBlob(blob, filename, thongBao) {
         if (DONG_BO_CLAUDE) {
+          if (/^image\/|officedocument/.test(blob.type)) {   // trang Claude chỉ lưu được file văn bản
+            showToast('Hãy mở bản web hoặc app để xuất ảnh, Excel, Word');
+            return;
+          }
           luuFileQuaClaude(blob, filename, thongBao);
           return;
         }
@@ -4132,6 +4139,386 @@
         var csvContent = '\uFEFF' + lines.join('\r\n');
         var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         downloadBlob(blob, 'Chia tien thang ' + res.month + '.csv', 'Đã xuất file CSV');
+      }
+
+      // =========================================================
+      // 6b. XUẤT BẢNG CHIA TIỀN RA ẢNH / EXCEL / WORD (để gửi cả nhóm)
+      // =========================================================
+
+      // Bố cục theo bảng tính của nhóm: mỗi ca một dòng, dòng cuối là tổng.
+      // Ngày | BS nội soi | BS gây mê | KTV | ghi chú tiền xe | doanh thu | thực nhận | tiền nội soi | tiền gây mê | tiền KTV
+      function taoBangXuat(st, ym) {
+        var res = tinhThang(st, ym);
+        var phuCapMap = layPhuCapMap(st.settings, ym);
+        var nguoi = {};
+        st.people.forEach(function (p) { nguoi[p.id] = p; });
+
+        function tenBs(id) { return nguoi[id] ? inHoaTen(nguoi[id].name) : ''; }
+        function ghiChuCa(ca) {
+          var parts = [];
+          var xe = sanitizeInt(ca.tienXe, 0);
+          var nhan = nguoi[ca.tienXeNguoiNhanId || st.settings.nguoiNhanTienXeId];
+          if (xe > 0) {
+            var ten = nhan ? nhan.name : '';
+            if (nhan && laBacSi(nhan.role) && !/^bs\b/i.test(ten)) ten = 'bs ' + ten;
+            parts.push(formatTr(xe) + ' tiền xe' + (ten ? ' ' + ten + ' thanh toán' : ''));
+          }
+          var rieng = String(ca.ghiChu || '').trim();
+          if (rieng) parts.push(rieng);
+          return parts.join('; ');
+        }
+
+        var tong = { tienXe: res.truXe, doanhThu: res.tongDoanhThu, thucNhan: res.tongVao, tienNs: 0, tienGm: 0, tienKtv: res.truKTV };
+        var dong = res.sessions.map(function (ca) {
+          var ktv = Array.isArray(ca.ktv) ? ca.ktv : [];
+          var tienNs = ca.noiSoiId ? res.muc1Suat + sanitizeInt(phuCapMap[ca.noiSoiId], 0) : 0;
+          // Một người đứng cả hai vị trí thì hỗ trợ đi lại chỉ tính một lần (giống tinhThang)
+          var tienGm = ca.gayMeId
+            ? res.muc1Suat + (ca.gayMeId === ca.noiSoiId ? 0 : sanitizeInt(phuCapMap[ca.gayMeId], 0))
+            : 0;
+          tong.tienNs += tienNs;
+          tong.tienGm += tienGm;
+          return {
+            ngay: ca.date.split('-').reverse().join('/'),
+            noiSoi: tenBs(ca.noiSoiId),
+            gayMe: tenBs(ca.gayMeId),
+            ktv: ktv.map(function (k) { return k && nguoi[k.personId] ? nguoi[k.personId].name : ''; }).filter(Boolean).join(' + '),
+            ghiChu: ghiChuCa(ca),
+            doanhThu: sanitizeInt(ca.doanhThu, 0),
+            thucNhan: sanitizeInt(ca.thucNhan, 0),
+            tienNs: tienNs,
+            tienGm: tienGm,
+            tienKtv: ktv.reduce(function (t, k) { return t + sanitizeInt(k && k.fee, 0); }, 0)
+          };
+        });
+
+        // Khoản trừ chung không thuộc ca nào: ghi thành dòng riêng dưới bảng, tháng không có thì bảng y như mẫu
+        var khoanTru = ((st.monthExtras && st.monthExtras[ym] && st.monthExtras[ym].khoanTru) || [])
+          .filter(function (k) { return sanitizeInt(k && k.soTien, 0) > 0; })
+          .map(function (k) {
+            var hoan = nguoi[k.nguoiNhanId];
+            return 'Trừ chung: ' + (k.ten || 'khoản khác') + ' ' + formatVND(k.soTien) + (hoan ? ' (hoàn cho ' + hoan.name + ')' : '');
+          });
+
+        return {
+          tieuDe: 'THÁNG ' + Number(ym.slice(5, 7)) + '/' + ym.slice(0, 4),
+          tenFile: 'Chia tien thang ' + ym,
+          dong: dong,
+          tong: tong,
+          khoanTru: khoanTru,
+          tongGhiDe: res.isTongVaoGhiDe,
+          du: res.du
+        };
+      }
+
+      // Định nghĩa cột dùng chung cho cả ba kiểu xuất. excel = độ rộng cột Excel, word = độ rộng cột Word (twip).
+      var COT_XUAT = [
+        { key: 'ngay', can: 'center', excel: 12, word: 1250 },
+        { key: 'noiSoi', can: 'center', excel: 13, word: 1300 },
+        { key: 'gayMe', can: 'center', excel: 13, word: 1300 },
+        { key: 'ktv', can: 'left', excel: 18, word: 1750 },
+        { key: 'ghiChu', can: 'left', excel: 32, word: 2900, tong: 'tienXe' },
+        { key: 'doanhThu', can: 'right', excel: 15, word: 1500, tien: true, tong: 'doanhThu', to: true },
+        { key: 'thucNhan', can: 'right', excel: 15, word: 1500, tien: true, tong: 'thucNhan', doTong: true },
+        { key: 'tienNs', can: 'right', excel: 13, word: 1300, tien: true, tong: 'tienNs' },
+        { key: 'tienGm', can: 'right', excel: 13, word: 1300, tien: true, tong: 'tienGm' },
+        { key: 'tienKtv', can: 'right', excel: 13, word: 1300, tien: true, tong: 'tienKtv' }
+      ];
+
+      function chuOXuat(cot, giaTri) {
+        if (typeof giaTri === 'number') return giaTri ? formatVND(giaTri) : '';
+        return giaTri || '';
+      }
+
+      function veAnhBang(bang) {
+        var FONT = 'Arial, Roboto, "Helvetica Neue", sans-serif';
+        var LE = 8, CAO_DONG_CHU = 19, RONG_CHU_TOI_DA = 300, TI_LE = 2;
+        var canvas = document.createElement('canvas');
+        var ctx = canvas.getContext('2d');
+
+        function font(cot, laTong) {
+          var co = cot.to ? 18 : (laTong && cot.doTong ? 20 : 15);
+          return co + 'px ' + FONT;
+        }
+        // Chữ quá dài (nhiều KTV, ghi chú riêng) thì xuống dòng trong ô
+        function tachDong(chu) {
+          var ra = [], hienTai = '';
+          chu.split(' ').forEach(function (tu) {
+            var thu = hienTai ? hienTai + ' ' + tu : tu;
+            if (hienTai && ctx.measureText(thu).width > RONG_CHU_TOI_DA) { ra.push(hienTai); hienTai = tu; } else hienTai = thu;
+          });
+          ra.push(hienTai);
+          return ra;
+        }
+
+        var hang = bang.dong.map(function (d) {
+          return { tong: false, o: COT_XUAT.map(function (c) { return chuOXuat(c, d[c.key]); }) };
+        });
+        hang.push({ tong: true, o: COT_XUAT.map(function (c) { return c.tong ? chuOXuat(c, bang.tong[c.tong]) : ''; }) });
+
+        var rong = COT_XUAT.map(function () { return 60; });
+        hang.forEach(function (h) {
+          h.dongChu = h.o.map(function (chu, i) {
+            ctx.font = font(COT_XUAT[i], h.tong);
+            var ds = tachDong(chu);
+            ds.forEach(function (s) { rong[i] = Math.max(rong[i], Math.ceil(ctx.measureText(s).width) + LE * 2); });
+            return ds;
+          });
+          h.cao = Math.max.apply(null, h.dongChu.map(function (ds) { return ds.length; })) * CAO_DONG_CHU + 11;
+        });
+
+        var tongRong = rong.reduce(function (a, b) { return a + b; }, 0);
+        ctx.font = '14px ' + FONT;
+        RONG_CHU_TOI_DA = tongRong - LE * 2;
+        var ghiThem = [];
+        bang.khoanTru.forEach(function (s) { ghiThem = ghiThem.concat(tachDong(s)); });
+
+        var CAO_TIEU_DE = 32;
+        var caoBang = CAO_TIEU_DE + hang.reduce(function (t, h) { return t + h.cao; }, 0);
+        var tongCao = caoBang + 3 + (ghiThem.length ? ghiThem.length * 22 + 10 : 0);
+        canvas.width = tongRong * TI_LE;
+        canvas.height = tongCao * TI_LE;
+        ctx.scale(TI_LE, TI_LE);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, tongRong, tongCao);
+        ctx.fillStyle = '#ffff00';
+        ctx.fillRect(0, 0, tongRong, CAO_TIEU_DE);
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 17px ' + FONT;
+        ctx.fillText(bang.tieuDe, tongRong / 2, CAO_TIEU_DE / 2 + 1);
+
+        var y = CAO_TIEU_DE;
+        hang.forEach(function (h) {
+          var x = 0;
+          h.dongChu.forEach(function (ds, i) {
+            var cot = COT_XUAT[i];
+            var can = h.tong ? 'right' : cot.can;
+            ctx.font = font(cot, h.tong);
+            ctx.fillStyle = h.tong && cot.doTong ? '#e00000' : '#000000';
+            ctx.textAlign = can;
+            var tx = can === 'left' ? x + LE : (can === 'right' ? x + rong[i] - LE : x + rong[i] / 2);
+            var ty = y + h.cao / 2 - (ds.length - 1) * CAO_DONG_CHU / 2 + 1;
+            ds.forEach(function (s, k) { ctx.fillText(s, tx, ty + k * CAO_DONG_CHU); });
+            x += rong[i];
+            ctx.fillStyle = '#d0d0d0';
+            if (i < rong.length - 1) ctx.fillRect(x - 1, y, 1, h.cao);
+          });
+          y += h.cao;
+          ctx.fillStyle = '#d0d0d0';
+          if (!h.tong) ctx.fillRect(0, y - 1, tongRong, 1);
+        });
+        ctx.fillStyle = '#1a73e8';
+        ctx.fillRect(0, y, tongRong, 3);
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'left';
+        ctx.font = '14px ' + FONT;
+        ghiThem.forEach(function (s, i) { ctx.fillText(s, LE, caoBang + 3 + 16 + i * 22); });
+        return canvas;
+      }
+
+      // ---------- Đóng gói .xlsx / .docx (đều là file zip chứa XML), không cần thư viện ngoài ----------
+      function crc32(bytes) {
+        var c = 0xFFFFFFFF;
+        for (var i = 0; i < bytes.length; i++) {
+          c ^= bytes[i];
+          for (var k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1));
+        }
+        return (c ^ 0xFFFFFFFF) >>> 0;
+      }
+
+      // files: [{ ten, noiDung }]; lưu không nén
+      function taoZip(files, mime) {
+        var enc = new TextEncoder();
+        var phan = [], mucLuc = [], viTri = 0;
+        function dau(kichThuoc, ghi) {
+          var b = new Uint8Array(kichThuoc);
+          var v = new DataView(b.buffer);
+          var p = 0;
+          ghi(function (n) { v.setUint16(p, n, true); p += 2; }, function (n) { v.setUint32(p, n, true); p += 4; });
+          return b;
+        }
+        files.forEach(function (f) {
+          var ten = enc.encode(f.ten), data = enc.encode(f.noiDung), crc = crc32(data);
+          function chung(u16, u32) {
+            u16(20); u16(0x0800); u16(0); u16(0); u16(0x21);
+            u32(crc); u32(data.length); u32(data.length); u16(ten.length); u16(0);
+          }
+          var offset = viTri;
+          phan.push(dau(30, function (u16, u32) { u32(0x04034b50); chung(u16, u32); }), ten, data);
+          viTri += 30 + ten.length + data.length;
+          mucLuc.push(dau(46, function (u16, u32) {
+            u32(0x02014b50); u16(20); chung(u16, u32); u16(0); u16(0); u16(0); u32(0); u32(offset);
+          }), ten);
+        });
+        var dai = mucLuc.reduce(function (t, b) { return t + b.length; }, 0);
+        var cuoi = dau(22, function (u16, u32) {
+          u32(0x06054b50); u16(0); u16(0); u16(files.length); u16(files.length); u32(dai); u32(viTri); u16(0);
+        });
+        return new Blob(phan.concat(mucLuc, [cuoi]), { type: mime });
+      }
+
+      var XML_DAU = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+      var NS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+      // Hai file mở đầu bắt buộc của mọi gói Office. phan: [[đường dẫn, kiểu nội dung], ...], phần đầu là tài liệu chính.
+      function khungOffice(phan) {
+        return [
+          { ten: '[Content_Types].xml', noiDung: XML_DAU + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+            '<Default Extension="xml" ContentType="application/xml"/>' +
+            phan.map(function (p) { return '<Override PartName="/' + p[0] + '" ContentType="' + p[1] + '"/>'; }).join('') + '</Types>' },
+          { ten: '_rels/.rels', noiDung: XML_DAU + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="' + NS_REL + '/officeDocument" Target="' + phan[0][0] + '"/></Relationships>' }
+        ];
+      }
+
+      function xmlChu(s) {
+        return escapeHtml(String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ''));
+      }
+
+      function taoXlsx(bang) {
+        var M = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+        var CT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+        // Kiểu ô (thứ tự trong cellXfs): 0 thường, 1 tiêu đề, 2 giữa, 3 trái, 4 tiền, 5 tiền chữ to, 6 tổng đỏ
+        function xf(font, fill, can, so) {
+          return '<xf numFmtId="' + (so ? 164 : 0) + '" fontId="' + font + '" fillId="' + fill + '" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' +
+            '<alignment horizontal="' + can + '" vertical="center"' + (so ? '' : ' wrapText="1"') + '/></xf>';
+        }
+        var vien = ['left', 'right', 'top', 'bottom'].map(function (v) { return '<' + v + ' style="thin"><color rgb="FFD0D0D0"/></' + v + '>'; }).join('');
+        var styles = XML_DAU + '<styleSheet xmlns="' + M + '">' +
+          '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0;-#,##0;"/></numFmts>' +
+          '<fonts count="4"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="13"/><name val="Arial"/></font>' +
+          '<font><sz val="13"/><name val="Arial"/></font><font><sz val="14"/><color rgb="FFE00000"/><name val="Arial"/></font></fonts>' +
+          '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+          '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill></fills>' +
+          '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>' + vien + '<diagonal/></border></borders>' +
+          '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+          '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+          xf(1, 2, 'center') + xf(0, 0, 'center') + xf(0, 0, 'left') + xf(0, 0, 'right', true) + xf(2, 0, 'right', true) + xf(3, 0, 'right', true) +
+          '</cellXfs></styleSheet>';
+
+        function o(cot, hang, kieu, v, congThuc) {
+          var r = String.fromCharCode(65 + cot) + hang;
+          if (typeof v === 'number') {
+            return '<c r="' + r + '" s="' + kieu + '">' + (congThuc ? '<f>' + congThuc + '</f>' : '') + '<v>' + v + '</v></c>';
+          }
+          if (!v) return '<c r="' + r + '" s="' + kieu + '"/>';
+          return '<c r="' + r + '" s="' + kieu + '" t="inlineStr"><is><t xml:space="preserve">' + xmlChu(v) + '</t></is></c>';
+        }
+
+        var n = 1;
+        var cotCuoi = String.fromCharCode(64 + COT_XUAT.length);
+        var gop = ['A1:' + cotCuoi + '1'];
+        var rows = '<row r="1" ht="24" customHeight="1">' + COT_XUAT.map(function (c, i) { return o(i, 1, 1, i ? '' : bang.tieuDe); }).join('') + '</row>';
+        bang.dong.forEach(function (d) {
+          n += 1;
+          rows += '<row r="' + n + '">' + COT_XUAT.map(function (c, i) {
+            return o(i, n, c.to ? 5 : (c.tien ? 4 : (c.can === 'center' ? 2 : 3)), d[c.key]);
+          }).join('') + '</row>';
+        });
+        var hangCuoi = n;
+        n += 1;
+        rows += '<row r="' + n + '">' + COT_XUAT.map(function (c, i) {
+          if (!c.tong) return o(i, n, 3, '');
+          // Tổng là công thức SUM; riêng tổng tiền xe (cột ghi chú là chữ) và tổng thực nhận nhập tay thì ghi số
+          var laSum = c.tien && hangCuoi > 1 && !(c.key === 'thucNhan' && bang.tongGhiDe);
+          var chuCot = String.fromCharCode(65 + i);
+          return o(i, n, c.doTong ? 6 : (c.to ? 5 : 4), bang.tong[c.tong], laSum ? 'SUM(' + chuCot + '2:' + chuCot + hangCuoi + ')' : '');
+        }).join('') + '</row>';
+        bang.khoanTru.forEach(function (s) {
+          n += 1;
+          gop.push('A' + n + ':' + cotCuoi + n);
+          rows += '<row r="' + n + '">' + COT_XUAT.map(function (c, i) { return o(i, n, 3, i ? '' : s); }).join('') + '</row>';
+        });
+
+        var sheet = XML_DAU + '<worksheet xmlns="' + M + '"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+          '<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>' +
+          '<cols>' + COT_XUAT.map(function (c, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + c.excel + '" customWidth="1"/>'; }).join('') + '</cols>' +
+          '<sheetData>' + rows + '</sheetData>' +
+          '<mergeCells count="' + gop.length + '">' + gop.map(function (g) { return '<mergeCell ref="' + g + '"/>'; }).join('') + '</mergeCells>' +
+          '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+
+        return taoZip(khungOffice([
+          ['xl/workbook.xml', CT + 'sheet.main+xml'],
+          ['xl/worksheets/sheet1.xml', CT + 'worksheet+xml'],
+          ['xl/styles.xml', CT + 'styles+xml']
+        ]).concat([
+          { ten: 'xl/workbook.xml', noiDung: XML_DAU + '<workbook xmlns="' + M + '" xmlns:r="' + NS_REL + '"><sheets><sheet name="' + bang.tieuDe.replace('/', '-') + '" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+          { ten: 'xl/_rels/workbook.xml.rels', noiDung: XML_DAU + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="' + NS_REL + '/worksheet" Target="worksheets/sheet1.xml"/>' +
+            '<Relationship Id="rId2" Type="' + NS_REL + '/styles" Target="styles.xml"/></Relationships>' },
+          { ten: 'xl/worksheets/sheet1.xml', noiDung: sheet },
+          { ten: 'xl/styles.xml', noiDung: styles }
+        ]), CT + 'sheet');
+      }
+
+      function taoDocx(bang) {
+        var CT = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        var tongRong = COT_XUAT.reduce(function (t, c) { return t + c.word; }, 0);
+        // co: cỡ chữ tính bằng nửa point
+        function doan(chu, can, co, them) {
+          return '<w:p><w:pPr><w:spacing w:before="40" w:after="40"/><w:jc w:val="' + can + '"/></w:pPr>' +
+            (chu ? '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' + (them || '') + '<w:sz w:val="' + co + '"/></w:rPr><w:t xml:space="preserve">' + xmlChu(chu) + '</w:t></w:r>' : '') + '</w:p>';
+        }
+        function o(rong, noiDung, them) {
+          return '<w:tc><w:tcPr><w:tcW w:w="' + rong + '" w:type="dxa"/>' + (them || '') + '<w:vAlign w:val="center"/></w:tcPr>' + noiDung + '</w:tc>';
+        }
+        function hang(cells) { return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + cells + '</w:tr>'; }
+
+        var rows = hang(o(tongRong, doan(bang.tieuDe, 'center', 24, '<w:b/>'),
+          '<w:gridSpan w:val="' + COT_XUAT.length + '"/><w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>'));
+        bang.dong.forEach(function (d) {
+          rows += hang(COT_XUAT.map(function (c) { return o(c.word, doan(chuOXuat(c, d[c.key]), c.can, c.to ? 21 : 18)); }).join(''));
+        });
+        rows += hang(COT_XUAT.map(function (c) {
+          return o(c.word, doan(c.tong ? chuOXuat(c, bang.tong[c.tong]) : '', 'right', c.to || c.doTong ? 21 : 18, c.doTong ? '<w:color w:val="E00000"/>' : ''));
+        }).join(''));
+
+        var vien = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (v) {
+          return '<w:' + v + ' w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>';
+        }).join('');
+        var doc = XML_DAU + '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+          '<w:tbl><w:tblPr><w:tblW w:w="' + tongRong + '" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>' + vien + '</w:tblBorders><w:tblLayout w:type="fixed"/>' +
+          '<w:tblCellMar><w:left w:w="70" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+          '<w:tblGrid>' + COT_XUAT.map(function (c) { return '<w:gridCol w:w="' + c.word + '"/>'; }).join('') + '</w:tblGrid>' + rows + '</w:tbl>' +
+          (bang.khoanTru.length ? bang.khoanTru : ['']).map(function (s) { return doan(s, 'left', 18); }).join('') +
+          '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="600" w:bottom="720" w:left="600" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr>' +
+          '</w:body></w:document>';
+        return taoZip(khungOffice([['word/document.xml', CT + '.main+xml']]).concat([{ ten: 'word/document.xml', noiDung: doc }]), CT);
+      }
+
+      // Điện thoại: mở bảng chia sẻ để gửi thẳng vào Zalo / tin nhắn. Máy tính và app Android: lưu file.
+      function guiFile(blob, filename, thongBao) {
+        if (!DONG_BO_CLAUDE && !laBanAndroid() && navigator.canShare && window.matchMedia('(pointer: coarse)').matches) {
+          var file = new File([blob], filename, { type: blob.type });
+          if (navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file] }).catch(function (err) {
+              if (!err || err.name !== 'AbortError') downloadBlob(blob, filename, thongBao);
+            });
+            return;
+          }
+        }
+        downloadBlob(blob, filename, thongBao);
+      }
+
+      function handleXuatBang(kieu) {
+        var bang = taoBangXuat(state, state.currentMonth);
+        if (!bang.dong.length) {
+          showToast('Tháng này chưa có ca nào để xuất');
+          return;
+        }
+        if (kieu === 'excel') {
+          guiFile(taoXlsx(bang), bang.tenFile + '.xlsx', 'Đã xuất file Excel');
+        } else if (kieu === 'word') {
+          guiFile(taoDocx(bang), bang.tenFile + '.docx', 'Đã xuất file Word');
+        } else {
+          veAnhBang(bang).toBlob(function (blob) {
+            if (blob) guiFile(blob, bang.tenFile + '.png', 'Đã xuất ảnh bảng chia tiền');
+            else showToast('Không tạo được ảnh');
+          }, 'image/png');
+        }
       }
 
       // =========================================================
@@ -4964,6 +5351,33 @@
         ];
         assertEq('Nhân sự: xếp nội soi -> gây mê -> KTV, giữ thứ tự trong nhóm', sapXepNhanSu(dsGoc).map(function (p) { return p.name; }).join(','), 'N1,N2,G1,G2,K1,K2');
         assertEq('Nhân sự: không làm đổi thứ tự dữ liệu gốc', dsGoc.map(function (p) { return p.name; }).join(','), 'K1,G1,N1,G2,N2,K2');
+
+        // Xuất bảng gửi nhóm: số liệu theo mẫu bảng tính 5 ca
+        var caMau = [
+          ['01', 'a', 't', ['l', 'q'], 17580000, 5569500], ['08', 'a', 'h', ['h2'], 41700000, 12326500], ['15', 'b', 't', ['l'], 17020000, 5208400],
+          ['22', 'c', 'h', ['l'], 18660000, 5674900], ['29', 'c', 't', ['q'], 15640000, 4894600]
+        ];
+        var stXuat = {
+          people: [
+            { id: 'a', name: 'Một', role: 'ns' }, { id: 'b', name: 'Hai', role: 'ns' }, { id: 'c', name: 'Ba', role: 'ns' },
+            { id: 't', name: 'Bốn', role: 'gm' }, { id: 'h', name: 'Năm', role: 'gm' },
+            { id: 'l', name: 'A', role: 'ktv' }, { id: 'q', name: 'B', role: 'ktv' }, { id: 'h2', name: 'C', role: 'ktv' }
+          ],
+          settings: { ktvMacDinh: 1000000, tienXeMacDinh: 1200000, nguoiNhanTienXeId: 't', buocLamTron: 5000, phuCapNoiSoi: { c: 200000 } },
+          sessions: caMau.map(function (m) {
+            return { id: 'c' + m[0], date: '2026-11-' + m[0], noiSoiId: m[1], gayMeId: m[2], ktv: m[3].map(function (k) { return { personId: k, fee: 1000000 }; }), doanhThu: m[4], thucNhan: m[5], tienXe: 1200000, tienXeNguoiNhanId: null, ghiChu: '' };
+          }),
+          monthExtras: {}
+        };
+        var bangXuat = taoBangXuat(stXuat, '2026-11');
+        var tx = bangXuat.tong;
+        assertEq('Xuất bảng: dòng đầu', JSON.stringify(bangXuat.dong[0]), JSON.stringify({ ngay: '01/11/2026', noiSoi: 'MỘT', gayMe: 'BỐN', ktv: 'A + B', ghiChu: '1tr2 tiền xe bs Bốn thanh toán', doanhThu: 17580000, thucNhan: 5569500, tienNs: 2125000, tienGm: 2125000, tienKtv: 2000000 }));
+        assertEq('Xuất bảng: bác sĩ có hỗ trợ đi lại được cộng vào ca', bangXuat.dong[3].tienNs, 2325000);
+        assertEq('Xuất bảng: dòng tổng khớp mẫu', [tx.tienXe, tx.doanhThu, tx.thucNhan, tx.tienNs, tx.tienGm, tx.tienKtv].join(','), '6000000,110600000,33673900,11025000,10625000,6000000');
+        assertEq('Xuất bảng: các cột chia + xe + dư = thực nhận', tx.tienXe + tx.tienNs + tx.tienGm + tx.tienKtv + bangXuat.du, tx.thucNhan);
+        stXuat.monthExtras['2026-11'] = { khoanTru: [{ ten: 'Liên hoan', soTien: 500000, nguoiNhanId: 'b' }] };
+        assertEq('Xuất bảng: khoản trừ chung ghi dưới bảng', taoBangXuat(stXuat, '2026-11').khoanTru.join('|'), 'Trừ chung: Liên hoan 500.000 (hoàn cho Hai)');
+        assertEq('Xuất Excel/Word: mã CRC32 đúng chuẩn', crc32(new TextEncoder().encode('123456789')), 0xCBF43926);
 
         var exEmpty = tinhThang(createEmptyState(), '2026-01');
         assertEq('Bổ sung: tháng trống không lỗi, soCa = 0', exEmpty.soCa, 0);
@@ -6255,6 +6669,9 @@
           if (thucHienDanNhieuO(list, cells, 0, 'thucNhan')) dongKhungDan();
         });
         document.getElementById('btn-copy-transfer').addEventListener('click', handleCopyTransfer);
+        document.getElementById('btn-xuat-anh').addEventListener('click', function () { handleXuatBang('anh'); });
+        document.getElementById('btn-xuat-excel').addEventListener('click', function () { handleXuatBang('excel'); });
+        document.getElementById('btn-xuat-word').addEventListener('click', function () { handleXuatBang('word'); });
         document.getElementById('btn-export-csv').addEventListener('click', handleExportCsv);
         document.getElementById('btn-print').addEventListener('click', function () {
           window.print();
